@@ -1,0 +1,89 @@
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+import joblib
+
+# 1. โหลดข้อมูลจาก Excel
+df = pd.read_excel('LCR 6 features') 
+
+# 2. เลือกคอลัมน์ที่เป็น Feature (อายุ, สูบบุหรี่, ดื่มเหล้า) และ Target (ความรุนแรง)
+# สมมติชื่อคอลัมน์นะครับ คุณต้องเปลี่ยนให้ตรงกับใน Excel ของคุณ
+X = df[['Age', 'Smoking', 'Alcohol', 'Gender']] 
+y = df['severity_level']
+
+# 3. สร้างและฝึกโมเดล Random Forest
+model = RandomForestClassifier(n_estimators=100, random_state=42)
+model.fit(X, y)
+
+# 4. บันทึกโมเดลเก็บไว้เป็นไฟล์ .pkl
+joblib.dump(model, 'lung_cancer_model.pkl')
+print("สร้างโมเดลสำเร็จแล้ว!")
+
+import streamlit as st
+import pandas as pd
+import numpy as np
+import pickle
+import Orange
+
+# 1. เปลี่ยนชื่อไฟล์โมเดลให้ตรงกับที่คุณเซฟมาจาก Orange3
+with open('lung_cancer_model.pkcls', 'rb') as model_file:
+    model = pickle.load(model_file)
+    
+st.title('🫁 Lung Cancer Severity Prediction (Orange3)')
+st.write("ระบุข้อมูลเพื่อทำนายระดับความรุนแรงของโรคมะเร็งปอด")
+
+# 2. แก้ไขส่วน Sidebar ให้ตรงกับปัจจัยเสี่ยงของมะเร็งปอด
+st.sidebar.header('ข้อมูลอาการและปัจจัยเสี่ยง')
+
+def user_input_features():
+    # แก้ไขชื่อตัวแปรและช่วงค่า (1-9) ตามมาตรฐานชุดข้อมูลมะเร็งปอด
+    age = st.sidebar.slider('Age', 18, 90, 30)
+    gender = st.sidebar.selectbox('Gender (1=Male, 2=Female)', [1, 2])
+    air_poll = st.sidebar.slider('Air Pollution', 1, 8, 4)
+    alcohol = st.sidebar.slider('Alcohol use', 1, 8, 4)
+    dust = st.sidebar.slider('Dust Allergy', 1, 8, 4)
+    genetic = st.sidebar.slider('Genetic Risk', 1, 7, 4)
+    balanced_diet = st.sidebar.slider('Balanced Diet', 1, 7, 4)
+    obesity = st.sidebar.slider('Obesity', 1, 7, 4)
+    smoking = st.sidebar.slider('Smoking', 1, 8, 4)
+    chest_pain = st.sidebar.slider('Chest Pain', 1, 9, 4)
+    cough_blood = st.sidebar.slider('Coughing of Blood', 1, 9, 4)
+    fatigue = st.sidebar.slider('Fatigue', 1, 9, 4)
+    
+    # สร้าง Dictionary ให้ชื่อ Key ตรงกับชื่อคอลัมน์ในโมเดล Orange ของคุณ
+    data = {
+        'Age': age, 'Gender': gender, 'Air Pollution': air_poll,
+        'Alcohol use': alcohol, 'Dust Allergy': dust, 'Genetic Risk': genetic,
+        'Balanced Diet': balanced_diet, 'Obesity': obesity, 'Smoking': smoking,
+        'Chest Pain': chest_pain, 'Coughing of Blood': cough_blood, 'Fatigue': fatigue
+    }
+    features = pd.DataFrame(data, index=[0])
+    return features
+    
+input_df = user_input_features()
+
+st.subheader('ข้อมูลที่ระบุ')
+st.write(input_df)
+
+if st.button('Predict'):
+    # ใช้ Domain จากโมเดล Orange เดิม
+    domain = model.domain
+    
+    X = input_df.to_numpy()
+    Y = np.zeros(1) 
+    
+    input_table = Orange.data.Table.from_numpy(domain, X, Y=Y)
+    
+    prediction = model(input_table)
+    
+    st.subheader('ผลการทำนาย')
+    
+    # 3. แก้ไขการแสดงผล (เนื่องจากมะเร็งปอดมักมี 3 ระดับ: Low, Medium, High)
+    # Orange จะคืนค่าเป็น Index (0, 1, 2) ตามการเรียงลำดับในโปรแกรม Orange
+    res_label = model.domain.class_var.values[int(prediction[0])]
+    
+    if res_label == 'High':
+        st.error(f'ระดับความรุนแรง: {res_label}')
+    elif res_label == 'Medium':
+        st.warning(f'ระดับความรุนแรง: {res_label}')
+    else:
+        st.success(f'ระดับความรุนแรง: {res_label}')
